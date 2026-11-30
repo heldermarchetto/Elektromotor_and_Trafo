@@ -306,10 +306,70 @@ ul.tcheck{list-style:none;padding-left:4px}
 .trev .rvt{margin-left:auto;font-size:.78rem;color:#5b6577}
 .trev .rvt.warn{color:#b45309}.trev .rvt.over{color:#b91c1c}
 .trev .tip{margin-top:5px;background:#fff8e1;border-radius:8px;padding:5px 10px}
+body.lk-mode .testbox .titems{display:block!important}
 </style>
 </head>
 <body>
 <noscript>Bitte öffne diese Seite in einem Browser (Safari, Chrome, Edge) mit JavaScript.</noscript>
+
+<script>
+/* =====================================================================
+   👩‍🏫 LEHRKRAFT-MODUS: Wer mit einem Zugang der Klasse „LK“ angemeldet ist,
+   – bekommt keine 👀-Warnung beim Verlassen der Seite (und es wird nichts gezählt),
+   – kann alle Teile der Seite öffnen (auch Tests und gesperrte Schritte),
+   – sieht bei jeder Aufgabe die richtige Lösung (lila Kasten).
+   ===================================================================== */
+const LK = (function () {
+  const RE = /(^|[^a-z0-9])lk([^a-z0-9]|$)/i;
+  let on = false, wrapped = false;
+  const items = [];
+  const escH = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  function wrapAway() {
+    if (wrapped) return; wrapped = true;
+    ['awayStart', 'awayEnd', 'awayAlarm'].forEach(n => {
+      try { const f = window[n]; if (typeof f === 'function') window[n] = function () { if (on) return; return f.apply(this, arguments); }; } catch (e) { }
+    });
+  }
+  function paintOne(x) {
+    let d = null; for (const c of x.el.children) if (c.classList && c.classList.contains('lksol')) d = c;
+    if (!on) { if (d) d.remove(); return; }
+    let t = ''; try { t = x.txt(); } catch (e) { t = ''; }
+    if (t == null || t === '') { if (d) d.remove(); return; }
+    if (!d) { d = document.createElement('div'); d.className = 'lksol'; x.el.appendChild(d); }
+    d.innerHTML = '👩‍🏫 <b>Lösung:</b> ' + (x.html ? t : escH(t));
+  }
+  function paint() { for (let i = items.length - 1; i >= 0; i--) { if (!items[i].el.isConnected) { items.splice(i, 1); continue; } paintOne(items[i]); } }
+  /** el: Element der Aufgabe · txt(): Lösungstext · html: true, wenn txt() HTML liefert */
+  function reg(el, txt, html) { if (!el) return; const x = { el, txt, html: !!html }; items.push(x); if (on) paintOne(x); }
+  function banner() {
+    let b = document.getElementById('lkBanner');
+    if (!on) { if (b) b.remove(); return; }
+    if (!b) { b = document.createElement('div'); b.id = 'lkBanner'; b.title = 'Lehrkraft-Modus: Lösungen sichtbar · alles freigeschaltet · keine 👀-Meldung'; b.textContent = '👩‍🏫 Lehrkraft-Modus'; b.onclick = () => b.classList.toggle('lk-open'); document.body.appendChild(b); }
+  }
+  function check() {
+    wrapAway();
+    let u = null; try { u = (typeof Cloud !== 'undefined' && Cloud.active && Cloud.active()) ? Cloud.user() : null; } catch (e) { }
+    const v = !!(u && RE.test(String(u.klasse || '')));
+    if (v === on) return;
+    on = v; document.body.classList.toggle('lk-mode', on); banner();
+    try { const ao = document.getElementById('awayOv'); if (on && ao) ao.remove(); } catch (e) { }
+    try { if (typeof window.LK_ON_CHANGE === 'function') window.LK_ON_CHANGE(on); } catch (e) { }
+    paint();
+  }
+  function boot() {
+    const st = document.createElement('style');
+    st.textContent = `.lksol{margin:8px 0 2px;background:#f3e8ff;border:2px dashed #7c3aed;border-radius:10px;padding:6px 10px;color:#4c1d95;font-size:.95em;line-height:1.45}
+#lkBanner{position:fixed;bottom:10px;left:50%;transform:translateX(-50%);z-index:8600;background:#7c3aed;color:#fff;border-radius:999px;padding:4px 12px;font-size:13px;font-weight:800;box-shadow:0 2px 8px rgba(0,0,0,.25);cursor:pointer;font-family:inherit}
+#lkBanner.lk-open::after{content:' · Lösungen sichtbar · alles frei · keine 👀-Meldung'}
+@media print{.lksol,#lkBanner{display:none!important}}`;
+    document.head.appendChild(st);
+    check(); setInterval(check, 1000);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else setTimeout(boot, 0);
+  return { on: () => on, reg, paint, check };
+})();
+
+</script>
 <script>
 function zahlNorm(s){ s=String(s==null?'':s); try{ s=s.normalize('NFKC'); }catch(e){} return s.replace(/[、，﹐،٫]/g,',').replace(/[。．﹒]/g,'.').replace(/[\u200B-\u200D\u2060\uFEFF]/g,'').replace(/[−–—﹣－‐‑]/g,'-'); }  /* breite Zeichen von chinesischen Tastaturen (z. B. „，“) in normale umwandeln */
 
@@ -1191,6 +1251,7 @@ function setWrongTag(el,id){ const n=STATE.wrong[id]||0; $('.wrongtag',el).textC
 
 function wireCommon(el, def, api){
   const id=def.id;
+  LK.reg(el, ()=> api.rightText ? api.rightText() : '');
   const fb=$('.feedback',el), rv=$('.reveal',el), hint=$('.hint',el), btn=$('.check',el);
   ['pointerdown','focusin','input','change'].forEach(ev=>el.addEventListener(ev,()=>QT.touch(id)));
   btn.onclick = ()=>{
@@ -2204,7 +2265,7 @@ const S1 = [
  {t:'h2', text:'1.4 Die Lampe macht das Kurbeln schwer', id:'s1-s'},
  {t:'html', html:`<div class="card"><p>Probiere die Simulation aus. Drehe mittelschnell. Schraube die Lampe dann <b>locker</b> und wieder <b>fest</b>. Achte auf die <b>Kraft an der Kurbel</b>.</p></div>`},
  {t:'custom', render: d => simGenerator(d)},
- {t:'mc', id:'s1-s1', q:'Die Lampe ist <b>locker</b> (Stromkreis offen). Was zeigt die Simulation?', opts:['Es wird eine Spannung induziert, aber es fließt kein Strom. Die Lampe ist dunkel. Das Drehen ist leicht.','Es wird keine Spannung induziert.','Die Lampe leuchtet, und das Drehen ist schwer.'], a:0,
+ {t:'mc', id:'s1-s1', q:'Die Lampe ist <b>locker</b> (Stromkreis offen). Was zeigt die Simulation?', opts:['Eine Spannung wird induziert, aber kein Strom fließt. Die Lampe ist dunkel, das Drehen leicht.','Es wird keine Spannung induziert, weil der Stromkreis offen ist. Das Drehen ist leicht.','Die Lampe leuchtet trotzdem schwach, und das Drehen wird dadurch schwer.'], a:0,
   hint:'Schau auf das Spannungsmessgerät und auf die Lampe.', explain:'Die Spannung wird immer induziert, wenn sich das Magnetfeld ändert. Aber im offenen Stromkreis fließt kein Strom – es wird keine Energie abgegeben.'},
  {t:'mc', id:'s1-s2', q:'Die Lampe ist <b>fest</b> (Stromkreis geschlossen). Was ändert sich?', opts:['Strom fließt, die Lampe leuchtet, und das Kurbeln wird schwerer.','Die Lampe leuchtet, und das Kurbeln wird leichter.','Nichts ändert sich.'], a:0},
  {t:'cloze', id:'s1-s3', q:'Ergänze.', lines:['Je schneller ich kurble, desto {*heller|dunkler} leuchtet die Lampe – und desto {*schwerer|leichter} ist das Kurbeln.']},
@@ -2221,10 +2282,10 @@ const S1 = [
    '→ Kurbel und Rotor: {*Bewegungsenergie|chemische Energie|Licht}',
    '→ Generator gibt ab: {*elektrische Energie|Bewegungsenergie|chemische Energie}',
    '→ Lampe gibt ab: {*Licht und thermische Energie|Bewegungsenergie|chemische Energie}']},
- {t:'mc', id:'s1-e2', q:'Warum ist das Kurbeln schwerer, wenn die Lampe leuchtet?', opts:['Die Lampe gibt Energie als Licht und Wärme ab. Diese Energie muss ich mit der Kurbel liefern.','Die Lampe ist schwerer als die anderen Teile.','Der Magnet wird stärker, wenn die Lampe leuchtet.','Die Zahnräder drehen sich dann in die andere Richtung.'], a:0,
+ {t:'mc', id:'s1-e2', q:'Warum ist das Kurbeln schwerer, wenn die Lampe leuchtet?', opts:['Die Lampe gibt Energie als Licht und Wärme ab. Diese Energie muss ich mit der Kurbel liefern.','Die Lampe ist schwerer als die anderen Teile und bremst die Kurbel deshalb.','Der Magnet wird stärker, wenn die Lampe leuchtet, und zieht die Spule fester an.','Die Zahnräder drehen sich dann in die andere Richtung und haken dabei.'], a:0,
   hint:'Denke an die Energie: Woher kommt das Licht?', explain:'Energie geht nicht verloren und entsteht nicht aus nichts. Die Energie für das Licht kommt aus deiner Arbeit an der Kurbel.'},
  {t:'mc', id:'s1-e3', q:'Ein Freund sagt: „Ein Generator <b>macht</b> Energie aus nichts.“ Stimmt das?', opts:['Nein. Der Generator wandelt Bewegungsenergie in elektrische Energie um.','Ja. Der Magnet liefert die Energie, er wird dabei schwächer.','Ja, wenn man schnell genug kurbelt.'], a:0},
- {t:'mc', id:'s1-e4', label:'Zusatz ⭐', q:'<b>Für Profis:</b> Ein Fahrrad mit Dynamo. Das Licht ist an. Warum muss man stärker treten?', opts:['Der Dynamo gibt elektrische Energie ab. Diese Energie kommt aus der Bewegungsenergie – also aus den Beinen.','Der Dynamo macht das Fahrrad schwerer.','Das Licht drückt nach hinten.'], a:0},
+ {t:'mc', id:'s1-e4', label:'Zusatz ⭐', q:'<b>Für Profis:</b> Ein Fahrrad mit Dynamo. Das Licht ist an. Warum muss man stärker treten?', opts:['Der Dynamo gibt elektrische Energie ab. Sie kommt aus der Bewegungsenergie – aus den Beinen.','Der Dynamo macht das Fahrrad schwerer, weil er viel Masse hat und Luftwiderstand erzeugt.','Das Licht der Lampe drückt nach hinten und bremst so das ganze Fahrrad.'], a:0},
 
  {t:'h2', text:'1.6 Versuch: Der Kurbel-Generator', id:'s1-v'},
  {t:'html', html:`<div class="card"><div class="flexpic"><img src="${IMG_GEN}" alt="Kurbel-Generator mit Lampe" class="photo"><div>
@@ -2233,7 +2294,7 @@ const S1 = [
    ${SAFETY}<ul><li>Drehe die Lampe nur <b>eine halbe Umdrehung</b> heraus – nicht ganz! Sie darf nicht herunterfallen.</li><li>Kurble nicht zu wild: Die Lampe kann <b>durchbrennen</b>.</li><li>Fasse nicht in die Zahnräder.</li></ul></div></div></div></div>`},
  {t:'html', html:`<div class="vstep"><div class="vn">1</div><div><b>Den Generator ansehen.</b> Schau durch das durchsichtige Gehäuse. Finde: die <b>Kurbel</b>, die <b>Zahnräder</b>, den <b>Generator</b> (grauer Zylinder: innen Magnete und Spule), die <b>Lampe</b> und die <b>Kabel</b>.</div></div>`},
  {t:'foto', id:'s1-fG1', key:'G1', title:'Der Kurbel-Generator', text:'Fotografiere den Generator von der Seite. Man soll <b>Kurbel, Zahnräder, Generator und Lampe</b> gut erkennen.'},
- {t:'mc', id:'s1-v1', q:'Wozu sind die <b>Zahnräder</b> da?', opts:['Sie machen die Drehung schneller: Bei einer Kurbel-Umdrehung dreht sich der Generator viele Male.','Sie erzeugen die Spannung.','Sie machen das Kurbeln leichter, weil sie bremsen.'], a:0,
+ {t:'mc', id:'s1-v1', q:'Wozu sind die <b>Zahnräder</b> da?', opts:['Sie machen die Drehung schneller: Pro Kurbel-Umdrehung dreht sich der Generator viele Male.','Sie erzeugen selbst die Spannung, weil sie sich aneinander reiben.','Sie machen das Kurbeln leichter, weil sie den Generator langsamer drehen lassen.'], a:0,
   hint:'Kleines Zahnrad am Generator, großes Zahnrad an der Kurbel …', explain:'Schnellere Drehung → schnellere Änderung des Magnetfelds → größere Spannung.'},
  {t:'html', html:`<div class="vstep"><div class="vn">2</div><div><b>Lampe locker (Stromkreis offen).</b> Drehe die Lampe eine halbe Umdrehung heraus. Kurble gleichmäßig, nicht zu schnell. Achte auf die Lampe und auf die Kraft, die du brauchst.</div></div>`},
  {t:'mc', id:'s1-v2', q:'Beobachtung: Lampe <b>locker</b>. Was passiert?', opts:['Die Lampe leuchtet nicht. Die Kurbel lässt sich leicht drehen.','Die Lampe leuchtet. Die Kurbel ist schwer zu drehen.','Die Lampe leuchtet nicht. Die Kurbel ist schwer zu drehen.'], a:0},
@@ -2247,7 +2308,7 @@ const S1 = [
   explain:'Eine Glühlampe leuchtet bei beiden Stromrichtungen. Probiere es aus!'},
 
  {t:'h3', text:'Auswertung'},
- {t:'mc', id:'s1-a1', q:'Woher kommt die Energie für das Licht der Lampe?', opts:['Aus meinen Muskeln: Ich verrichte Arbeit an der Kurbel.','Aus dem Magneten im Generator.','Aus dem Kabel.','Aus der Luft.'], a:0},
+ {t:'mc', id:'s1-a1', q:'Woher kommt die Energie für das Licht der Lampe?', opts:['Aus meinen Muskeln: Ich verrichte Arbeit an der Kurbel.','Aus dem Magneten im Generator – er gibt Energie ab.','Aus dem Kabel, in dem Energie gespeichert ist.','Aus der Luft, die sich beim Kurbeln bewegt.'], a:0},
  {t:'mc', id:'s1-a2', q:'Warum leuchtet die Lampe bei lockerer Fassung nicht, obwohl eine Spannung induziert wird?', opts:['Der Stromkreis ist offen. Es kann kein Strom fließen.','Die Spannung ist bei lockerer Lampe null.','Der Magnet hört auf, sich zu drehen.'], a:0},
  {t:'heft', id:'s1-heft2', text:`<b>Versuch: Der Kurbel-Generator</b><br><b>Beobachtung:</b> Lampe locker → kein Strom, Kurbeln leicht. Lampe fest → Strom fließt, Lampe leuchtet, Kurbeln schwer.<br><b>Erklärung:</b> Die Lampe gibt Energie als Licht und Wärme ab. Diese Energie muss ich mit der Kurbel liefern.<br><b>Energieübertragungskette:</b> chemische Energie (Muskeln) → Bewegungsenergie (Kurbel, Rotor) → elektrische Energie (Generator) → Licht + thermische Energie (Lampe).`},
  {t:'foto', id:'s1-fG3', key:'G3', title:'Dein Heft: Generator-Versuch', text:'Schreibe den Versuch sauber in dein Heft: Überschrift, Beobachtung, Erklärung und die <b>Energieübertragungskette</b> (als Pfeil-Bild). Fotografiere dann die Heftseite.'},
@@ -2255,8 +2316,8 @@ const S1 = [
  {t:'h2', text:'1.7 Abschlusstest Teil 1', id:'s1-t'},
  {t:'test', id:'s1-T', title:'Abschlusstest Teil 1: Generator', items:[
  {t:'mc', id:'s1-t1', q:'Ein Generator wandelt …', opts:['Bewegungsenergie in elektrische Energie um.','elektrische Energie in Bewegungsenergie um.','Licht in elektrische Energie um.'], a:0},
- {t:'mc', id:'s1-t2', q:'Welche Aussagen sind richtig?', opts:['In einem Generator dreht sich ein Magnet in einer Spule oder eine Spule im Magnetfeld.','Die Spannung entsteht durch Induktion.','Ein Generator funktioniert auch, wenn sich nichts dreht.','Ein Generator erzeugt eine Wechselspannung.'], a:[0,1,3]},
- {t:'mc', id:'s1-t3', q:'Ein Windrad ist an einen Generator angeschlossen. Im Netz brauchen viele Menschen gerade viel Strom. Was gilt für das Windrad?', opts:['Der Generator ist schwerer zu drehen. Der Wind muss mehr Energie liefern.','Der Generator ist leichter zu drehen.','Das hat keinen Einfluss auf das Windrad.'], a:0},
+ {t:'mc', id:'s1-t2', q:'Welche Aussagen sind richtig?', opts:['In einem Generator dreht sich ein Magnet in einer Spule oder eine Spule im Magnetfeld.','Die Spannung entsteht durch Reibung zwischen Spule und Magnet.','Ein Generator funktioniert auch dann, wenn sich nichts dreht oder bewegt.','Ein Generator braucht eine Batterie, die das Magnetfeld erzeugt.'], a:[0,1,3]},
+ {t:'mc', id:'s1-t3', q:'Ein Windrad ist an einen Generator angeschlossen. Im Netz brauchen viele Menschen gerade viel Strom. Was gilt für das Windrad?', opts:['Der Generator ist schwerer zu drehen. Der Wind muss mehr Energie liefern.','Der Generator ist leichter zu drehen, weil Strom ihn antreibt.','Das hat keinen Einfluss auf das Windrad oder auf den Wind.'], a:0},
  {t:'cloze', id:'s1-t4', q:'Energieübertragungskette beim Fahrraddynamo.', lines:['Beine (chemische Energie) → Rad ({*Bewegungsenergie|elektrische Energie}) → Dynamo ({*elektrische Energie|Licht}) → Fahrradlampe ({*Licht und thermische Energie|Bewegungsenergie})']}
  ]}
 ];
@@ -2309,17 +2370,17 @@ const S2 = [
  {t:'html', html:`<div class="box material"><div class="boxtitle">🧪 Probiere in der Simulation</div><ol>
    <li>Schalte den Strom an (Kommutator an). Was passiert?</li><li>Schalte den <b>Kommutator aus</b>. Was macht der Rotor?</li>
    <li>Kommutator wieder an. Stelle den Rotor in den <b>Totpunkt</b>. Läuft er von allein an? Stoße ihn an!</li><li>Polt um. Ändere die Spannung.</li></ol></div>`},
- {t:'mc', id:'s2-m1', q:'Was passiert <b>ohne Kommutator</b>?', opts:['Der Rotor dreht sich bis zum Totpunkt, pendelt hin und her und bleibt dann stehen.','Der Rotor dreht sich schneller.','Der Rotor dreht sich genauso wie mit Kommutator.'], a:0,
+ {t:'mc', id:'s2-m1', q:'Was passiert <b>ohne Kommutator</b>?', opts:['Der Rotor dreht sich bis zum Totpunkt, pendelt hin und her und bleibt dann stehen.','Der Rotor dreht sich schneller, weil der Strom nie umgepolt wird.','Der Rotor dreht sich genauso weiter wie mit dem Kommutator.'], a:0,
   explain:'Ohne Kommutator bleibt die Stromrichtung gleich. Der Südpol des Rotors bleibt beim Nordpol des Stators stehen.'},
- {t:'mc', id:'s2-m2', q:'Der Rotor steht genau im <b>Totpunkt</b>. Du schaltest den Strom ein. Was passiert?', opts:['Nichts. Im Totpunkt wirkt keine drehende Kraft. Man muss den Rotor anstoßen.','Der Rotor dreht sich sofort sehr schnell.','Der Rotor springt aus dem Lager.'], a:0},
- {t:'mc', id:'s2-m3', q:'Was ist die Aufgabe des <b>Kommutators</b>?', opts:['Er kehrt nach jeder halben Umdrehung die Stromrichtung in der Spule um.','Er macht das Magnetfeld des Stators stärker.','Er erzeugt den Strom.','Er bremst den Rotor im Totpunkt.'], a:0},
+ {t:'mc', id:'s2-m2', q:'Der Rotor steht genau im <b>Totpunkt</b>. Du schaltest den Strom ein. Was passiert?', opts:['Nichts. Im Totpunkt wirkt keine drehende Kraft. Man muss den Rotor anstoßen.','Der Rotor dreht sich sofort sehr schnell aus dem Totpunkt heraus.','Der Rotor springt aus dem Lager, weil die Kraft zu groß wird.'], a:0},
+ {t:'mc', id:'s2-m3', q:'Was ist die Aufgabe des <b>Kommutators</b>?', opts:['Er kehrt nach jeder halben Umdrehung die Stromrichtung in der Spule um.','Er macht das Magnetfeld des Stators bei jeder Umdrehung stärker.','Er erzeugt den Strom, der durch die Spule des Rotors fließt.','Er bremst den Rotor im Totpunkt, damit er nicht zu schnell wird.'], a:0},
  {t:'mc', id:'s2-m4', q:'Du <b>polst</b> den Motor <b>um</b>. Was passiert?', opts:['Der Motor dreht sich in die andere Richtung.','Der Motor bleibt stehen.','Der Motor dreht sich schneller in die gleiche Richtung.'], a:0, row:true},
  {t:'mc', id:'s2-m5', q:'Du stellst eine <b>höhere Spannung</b> ein. Was passiert?', opts:['Der Motor dreht sich schneller.','Der Motor dreht sich langsamer.','Die Drehrichtung ändert sich.'], a:0, row:true},
  {t:'cloze', id:'s2-m6', q:'Ergänze die Sätze.', lines:[
    'Der feststehende Dauermagnet heißt {*Stator|Rotor|Kommutator}. Die drehbare Spule heißt {*Rotor|Stator|Kommutator}.',
    'Ein Elektromotor wandelt {*elektrische Energie|Bewegungsenergie} in {*Bewegungsenergie|elektrische Energie} um. Ein Teil wird zu {*thermischer Energie|chemischer Energie} (die Spule wird warm).']},
  {t:'html', html:`<div class="card"><b>Ein Bauteil – zwei Funktionen.</b> Elektromotor und Generator sind gleich aufgebaut. Gibst du dem Motor Strom, dreht er sich (<b>Motor</b>). Drehst du den Motor mit der Hand, entsteht eine Spannung (<b>Generator</b>). Dein Kurbel-Generator aus Teil 1 ist genau so ein kleiner Motor! Elektroautos nutzen das beim Bremsen: Der Motor arbeitet dann als Generator und lädt den Akku.</div>`},
- {t:'mc', id:'s2-m7', q:'Ein Elektroauto bremst. Der Motor arbeitet als Generator. Was passiert mit der Energie?', opts:['Bewegungsenergie des Autos wird in elektrische Energie umgewandelt und im Akku gespeichert.','Die Bewegungsenergie geht verloren.','Der Akku gibt dabei mehr Energie ab.'], a:0},
+ {t:'mc', id:'s2-m7', q:'Ein Elektroauto bremst. Der Motor arbeitet als Generator. Was passiert mit der Energie?', opts:['Die Bewegungsenergie des Autos wird in elektrische Energie umgewandelt und gespeichert.','Die Bewegungsenergie geht beim Bremsen vollständig als Wärme verloren.','Der Akku gibt beim Bremsen sogar zusätzliche Energie ab, um das Auto abzubremsen.'], a:0},
  {t:'heft', id:'s2-heft1', text:`<b>Der Elektromotor</b><br>Auf einen stromdurchflossenen Leiter wirkt im Magnetfeld eine Kraft. Ein Elektromotor besteht aus einem feststehenden Dauermagneten (<b>Stator</b>), einer drehbaren Spule (<b>Rotor</b>) und dem <b>Kommutator</b>. Der Kommutator kehrt nach jeder halben Umdrehung die Stromrichtung in der Spule um. So dreht sich der Rotor immer weiter. Im <b>Totpunkt</b> wirkt keine drehende Kraft.<br>Ein Elektromotor wandelt <b>elektrische Energie</b> in <b>Bewegungsenergie</b> um.`},
 
  {t:'h2', text:'2.4 Projekt: Baue deinen eigenen Motor', id:'s2-b'},
@@ -2336,11 +2397,11 @@ const S2 = [
  {t:'foto', id:'s2-fM1', key:'M1', title:'Deine Spule', text:'Fotografiere deine fertige Spule von nahem. Man soll die <b>Windungen</b> gut sehen.'},
  {t:'html', html:`<div class="vstep"><div class="vn">2</div><div><b>Die Spule auf die Achse setzen und die Kontakte bauen.</b> Befestige die Spule <b>mittig</b> auf dem Metallstab. Die Spule soll <b>gerade</b> sitzen und sich leicht drehen lassen.<br>
   Der Draht hat eine Lackschicht. Lack <b>isoliert</b> – durch Lack fließt kein Strom. Entferne den Lack an den Drahtenden dort, wo die Kontakte (Bürsten) den Draht berühren. Die Bürsten sollen die Spulenanschlüsse <b>abwechselnd</b> berühren: So wird die Stromrichtung bei jeder halben Umdrehung umgepolt (oder unterbrochen).</div></div>`},
- {t:'mc', id:'s2-b2', q:'Warum musst du den Lack an den Kontaktstellen entfernen?', opts:['Der Lack isoliert. Sonst kann kein Strom in die Spule fließen.','Damit die Spule leichter wird.','Damit der Draht magnetisch wird.'], a:0},
- {t:'mc', id:'s2-b3', q:'Warum soll die Spule genau mittig und gerade auf der Achse sitzen?', opts:['Sonst eiert sie (Unwucht), reibt stark und läuft schlecht.','Sonst ist die Spannung zu groß.','Das ist egal.'], a:0},
+ {t:'mc', id:'s2-b2', q:'Warum musst du den Lack an den Kontaktstellen entfernen?', opts:['Der Lack isoliert. Sonst kann kein Strom in die Spule fließen.','Damit die Spule leichter wird und sich schneller dreht.','Damit der Draht magnetisch wird und den Rotor anzieht.'], a:0},
+ {t:'mc', id:'s2-b3', q:'Warum soll die Spule genau mittig und gerade auf der Achse sitzen?', opts:['Sonst eiert sie (Unwucht), reibt stark und läuft schlecht.','Sonst ist die induzierte Spannung im Rotor zu groß.','Das ist egal, der Motor läuft in jeder Lage gleich gut.'], a:0},
  {t:'foto', id:'s2-fM2', key:'M2', title:'Die Kontakte (Kommutator)', text:'Fotografiere die <b>Kontakte</b> von nahem: Wo berühren die Bürsten die Spulenanschlüsse?'},
  {t:'html', html:`<div class="vstep"><div class="vn">3</div><div><b>Die Magnete aufstellen.</b> Stelle die zwei Magnete links und rechts (oder oben und unten) <b>gegenüber</b> der Spule auf – nah an der Spule, aber sie darf nicht anstoßen. Wichtig: Ein <b>Nordpol</b> zeigt zur Spule, auf der anderen Seite ein <b>Südpol</b>. Dann geht das Magnetfeld durch die Spule.</div></div>`},
- {t:'mc', id:'s2-b4', q:'Wie musst du die zwei Magnete aufstellen?', opts:['Auf der einen Seite zeigt der Nordpol zur Spule, auf der anderen Seite der Südpol.','Auf beiden Seiten zeigt der Nordpol zur Spule.','Das ist egal.'], a:0,
+ {t:'mc', id:'s2-b4', q:'Wie musst du die zwei Magnete aufstellen?', opts:['Auf der einen Seite zeigt der Nordpol zur Spule, auf der anderen Seite der Südpol.','Auf beiden Seiten zeigt der Nordpol zur Spule, damit das Feld stärker wird.','Das ist egal, die Magnete können beliebig herum liegen.'], a:0,
   hint:'Das Magnetfeld soll von einem Magneten durch die Spule zum anderen Magneten gehen.', explain:'Zeigen zwei gleiche Pole zur Spule, schwächen sich die Felder in der Mitte ab. Dann läuft der Motor schlecht oder gar nicht. Test: Die beiden Magnete ziehen sich an.'},
  {t:'foto', id:'s2-fM3', key:'M3', title:'Dein ganzer Motor', text:'Fotografiere deinen <b>ganzen Aufbau von oben</b> – so wie auf dem Beispielfoto: Spule, Achse, Magnete und Kontakte.'},
  {t:'html', html:`<div class="vstep"><div class="vn">4</div><div><b>Der Motor läuft!</b> Schließe die Kontakte an das Netzgerät an (Gleichspannung). Beginne mit ca. 2 V. <b>Stoße die Spule leicht an.</b> Läuft sie nicht? Stoße sie in die andere Richtung an. Erhöhe die Spannung langsam.</div></div>
@@ -2355,10 +2416,10 @@ const S2 = [
   check: v => v.U > 0 && v.U <= 15 ? true : {ok:false, msg:'Lies die Spannung am Netzgerät ab (zwischen 0 und 15 V).'}},
  {t:'h3', text:'Untersuche deinen Motor'},
  {t:'html', html:`<p>Mach die Versuche mit deinem eigenen Motor. Beantworte dann die Fragen. <span class="en">(test your own motor)</span></p>`},
- {t:'mc', id:'s2-u1', q:'Du <b>polst</b> das Netzgerät <b>um</b> (Kabel tauschen). Was beobachtest du?', opts:['Der Motor dreht sich in die andere Richtung (evtl. erst nach Anstoßen).','Der Motor bleibt für immer stehen.','Nichts ändert sich.'], a:0},
+ {t:'mc', id:'s2-u1', q:'Du <b>polst</b> das Netzgerät <b>um</b> (Kabel tauschen). Was beobachtest du?', opts:['Der Motor dreht sich in die andere Richtung (evtl. erst nach Anstoßen).','Der Motor bleibt für immer stehen, weil die Pole falsch sind.','Nichts ändert sich, er dreht sich in dieselbe Richtung.'], a:0},
  {t:'mc', id:'s2-u2', q:'Du <b>tauschst die beiden Magnete</b> (Nordpol und Südpol vertauscht). Was beobachtest du?', opts:['Der Motor dreht sich in die andere Richtung.','Der Motor dreht sich schneller in die gleiche Richtung.','Der Motor dreht sich nicht mehr.'], a:0},
  {t:'mc', id:'s2-u3', q:'Warum musst du deinen Motor am Anfang meistens <b>anstoßen</b>?', opts:['Die Spule steht oft im Totpunkt. Dort wirkt keine drehende Kraft.','Der Motor braucht Energie aus der Hand, sonst läuft er nicht.','Der Strom fließt erst, wenn man die Spule berührt.'], a:0},
- {t:'mc', id:'s2-u4', q:'Nach einigen Minuten fühlt sich die Spule warm an. Warum?', opts:['Ein Teil der elektrischen Energie wird in thermische Energie umgewandelt.','Die Magnete sind warm.','Die Luft wird durch die Drehung warm.'], a:0},
+ {t:'mc', id:'s2-u4', q:'Nach einigen Minuten fühlt sich die Spule warm an. Warum?', opts:['Ein Teil der elektrischen Energie wird in thermische Energie umgewandelt.','Die Magnete sind warm, weil sie ständig umgepolt werden.','Die Luft wird durch die schnelle Drehung des Rotors warm.'], a:0},
  {t:'heft', id:'s2-heft2', text:`<b>Projekt: Mein Elektromotor</b><br>Zeichne eine <b>Skizze</b> deines Motors und beschrifte: Stator (Magnete), Rotor (Spule), Achse, Kommutator (Kontakte), Netzgerät.<br>Schreibe dazu: Windungszahl, Spannung, deine Beobachtungen (Umpolen, Magnete tauschen, Anstoßen).<br>Energieübertragungskette: elektrische Energie (Netzgerät) → Bewegungsenergie (Rotor) + thermische Energie (Spule).`},
  {t:'foto', id:'s2-fM5', key:'M5', title:'Dein Heft: Skizze des Motors', text:'Fotografiere deine <b>beschriftete Skizze</b> und deine Notizen im Heft.'},
 
@@ -2366,7 +2427,7 @@ const S2 = [
  {t:'test', id:'s2-T', title:'Abschlusstest Teil 2: Elektromotor', items:[
  {t:'mc', id:'s2-t1', q:'Ein Elektromotor wandelt …', opts:['elektrische Energie in Bewegungsenergie um.','Bewegungsenergie in elektrische Energie um.','thermische Energie in elektrische Energie um.'], a:0},
  {t:'mc', id:'s2-t2', q:'Welche Aussagen sind richtig?', opts:['Auf einen Leiter mit Strom wirkt im Magnetfeld eine Kraft.','Ohne Kommutator bleibt der Rotor im Totpunkt stehen.','Der Kommutator macht den Dauermagneten stärker.','Motor und Generator sind gleich aufgebaut.'], a:[0,1,3]},
- {t:'mc', id:'s2-t3', q:'Was ist der Unterschied zwischen Motor und Generator?', opts:['Beim Motor fließt Strom hinein und die Achse dreht sich. Beim Generator dreht man die Achse und es entsteht eine Spannung.','Ein Motor hat keine Spule.','Ein Generator hat keinen Magneten.'], a:0},
+ {t:'mc', id:'s2-t3', q:'Was ist der Unterschied zwischen Motor und Generator?', opts:['Motor: Strom fließt hinein, die Achse dreht sich. Generator: Man dreht die Achse, eine Spannung entsteht.','Ein Motor hat keine Spule, sondern nur Magnete, einen Kommutator und eine Achse.','Ein Generator hat keinen Magneten, sondern nur eine Spule, Schleifringe und Kabel.'], a:0},
  {t:'cloze', id:'s2-t4', q:'Ergänze.', lines:['Im {*Totpunkt|Kommutator} stehen sich ungleiche Pole genau gegenüber. Der Rotor dreht sich durch seinen {*Schwung|Strom} weiter. Dann kehrt der {*Kommutator|Stator} die Stromrichtung um.']}
  ]}
 ];
@@ -2425,10 +2486,10 @@ const S3 = [
  {t:'custom', render: d => simTrafo(d)},
  {t:'html', html:`<div class="box material"><div class="boxtitle">🧪 Probiere in der Simulation</div><ol>
    <li>n₁ = 600, n₂ = 300: Wie groß ist U₂ im Vergleich zu U₁?</li><li>n₁ = 300, n₂ = 600: Und jetzt?</li><li>Schalte auf <b>Gleichspannung</b>. Was zeigt U₂? Verändere U₁ – was siehst du kurz?</li><li>Nimm das <b>Joch</b> ab. Was passiert mit U₂?</li></ol></div>`},
- {t:'mc', id:'s3-a1', q:'Warum funktioniert ein Transformator <b>nur mit Wechselspannung</b>?', opts:['Nur ein Wechselstrom erzeugt ein Magnetfeld, das sich ständig ändert. Nur dann wird in der Sekundärspule eine Spannung induziert.','Weil Gleichspannung den Eisenkern schmilzt.','Weil Gleichstrom nicht durch Spulen fließen kann.','Weil die Steckdose nur Wechselspannung hat.'], a:0,
+ {t:'mc', id:'s3-a1', q:'Warum funktioniert ein Transformator <b>nur mit Wechselspannung</b>?', opts:['Nur Wechselstrom erzeugt ein Magnetfeld, das sich ständig ändert – nur dann wird in der Sekundärspule induziert.','Weil Gleichspannung den Eisenkern nach kurzer Zeit so stark erhitzt, dass er schmilzt und kaputtgeht.','Weil Gleichstrom überhaupt nicht durch Spulen fließen kann, sondern nur durch gerade Drähte.','Weil die Steckdose nur Wechselspannung liefert und der Trafo deshalb nur dafür gebaut wurde.'], a:0,
   hint:'Was braucht man für Induktion? Ein Magnetfeld, das sich …', explain:'Induktion braucht ein sich änderndes Magnetfeld. Gleichstrom → konstantes Magnetfeld → U₂ = 0.'},
  {t:'mc', id:'s3-a2', q:'Wozu dient der <b>Eisenkern</b>?', opts:['Er leitet das Magnetfeld von der Primärspule zur Sekundärspule.','Er leitet den Strom von der Primärspule zur Sekundärspule.','Er macht den Trafo schwer, damit er nicht umfällt.'], a:0},
- {t:'mc', id:'s3-a3', q:'Simulation: Was passiert, wenn du das <b>Joch abnimmst</b>?', opts:['U₂ wird viel kleiner. Ein großer Teil des Magnetfelds geht nicht mehr durch die Sekundärspule.','U₂ wird größer.','U₂ bleibt gleich.'], a:0},
+ {t:'mc', id:'s3-a3', q:'Simulation: Was passiert, wenn du das <b>Joch abnimmst</b>?', opts:['U₂ wird viel kleiner: Ein großer Teil des Magnetfelds geht nicht durch die Sekundärspule.','U₂ wird größer, weil die Spulen weiter auseinander sind und mehr Windungen „sehen“.','U₂ bleibt gleich, weil die Windungszahlen nicht geändert werden.'], a:0},
  {t:'cloze', id:'s3-a4', q:'Ergänze die Erklärung.', lines:[
    'An der Primärspule liegt eine {*Wechselspannung|Gleichspannung}. Sie erzeugt ein Magnetfeld, das sich ständig {*ändert|nicht ändert}.',
    'Der {*Eisenkern|Draht|Stator} leitet das Magnetfeld zur Sekundärspule. Dort wird eine Spannung {*induziert|gespeichert|gemessen}.']},
@@ -2473,10 +2534,10 @@ const S3 = [
  {t:'foto', id:'s3-fT2', key:'T2', title:'Dein Trafo: Spannung verdoppeln', text:'Fotografiere deinen Aufbau mit den <b>Anzeigen der Messgeräte</b>.'},
  {t:'html', html:`<div class="vstep"><div class="vn">3</div><div><b>Zusatzversuche</b> (wenn du Zeit hast – frag deine Lehrkraft):<br>a) Nimm vorsichtig das <b>Joch</b> ab (Netzgerät vorher aus, dann wieder an). Miss U₂.<br>b) Stelle das Netzgerät auf <b>Gleichspannung (=)</b>. Miss U₂ (Messgerät auf V =). Beobachte das Messgerät beim Einschalten.</div></div>`},
  {t:'mc', id:'s3-z1', label:'Zusatz ⭐', q:'Was beobachtest du ohne Joch?', opts:['U₂ wird deutlich kleiner.','U₂ wird größer.','U₂ bleibt genau gleich.'], a:0, explain:'Ohne Joch ist der Eisenkern offen. Ein großer Teil des Magnetfelds erreicht die Sekundärspule nicht.'},
- {t:'mc', id:'s3-z2', label:'Zusatz ⭐', q:'Was beobachtest du bei Gleichspannung?', opts:['U₂ ist 0 V. Nur beim Ein- oder Ausschalten zuckt die Anzeige kurz.','U₂ ist genauso groß wie bei Wechselspannung.','U₂ ist doppelt so groß.'], a:0},
+ {t:'mc', id:'s3-z2', label:'Zusatz ⭐', q:'Was beobachtest du bei Gleichspannung?', opts:['U₂ ist 0 V. Nur beim Ein- oder Ausschalten zuckt die Anzeige kurz.','U₂ ist genauso groß wie bei Wechselspannung.','U₂ ist doppelt so groß, weil Gleichstrom stärker ist.'], a:0},
  {t:'h3', text:'Auswertung'},
- {t:'mc', id:'s3-e1', q:'Deine gemessene Spannung U₂ ist etwas <b>kleiner</b> als berechnet. Woran liegt das?', opts:['Ein Teil des Magnetfelds verlässt den Eisenkern und geht nicht durch die Sekundärspule.','Ich habe falsch gerechnet – die Formel gilt immer genau.','Die Spannung wird in den Kabeln gespeichert.'], a:0},
- {t:'mc', id:'s3-e2', q:'Welche Aussage passt zu deinen Messungen?', opts:['Das Verhältnis der Spannungen ist (fast) gleich dem Verhältnis der Windungszahlen.','Die Spannung U₂ hängt nicht von den Windungszahlen ab.','U₂ ist immer gleich U₁.'], a:0},
+ {t:'mc', id:'s3-e1', q:'Deine gemessene Spannung U₂ ist etwas <b>kleiner</b> als berechnet. Woran liegt das?', opts:['Ein Teil des Magnetfelds verlässt den Eisenkern und geht nicht durch die Sekundärspule.','Ich habe falsch gerechnet – die Formel gilt eigentlich immer ganz genau.','Die Spannung wird in den Kabeln gespeichert und geht dort verloren.'], a:0},
+ {t:'mc', id:'s3-e2', q:'Welche Aussage passt zu deinen Messungen?', opts:['Das Verhältnis der Spannungen ist (fast) gleich dem Verhältnis der Windungszahlen.','Die Spannung U₂ hängt gar nicht von den Windungszahlen der Spulen ab.','U₂ ist immer gleich U₁, egal wie viele Windungen die Spulen haben.'], a:0},
  {t:'heft', id:'s3-heft3', text:`<b>Versuch: Spannungen am Transformator</b><br>Zeichne eine <b>Tabelle</b> in dein Heft:<br>| Versuch | n₁ | n₂ | U₁ (gemessen) | U₂ (berechnet) | U₂ (gemessen) |<br>Trage deine Werte für „halbieren“ und „verdoppeln“ ein.<br><b>Ergebnis:</b> U₁ : U₂ ≈ n₁ : n₂. U₂ ist etwas kleiner als berechnet, weil ein Teil des Magnetfelds nicht durch die Sekundärspule geht.`},
  {t:'foto', id:'s3-fT3', key:'T3', title:'Dein Heft: Messtabelle', text:'Fotografiere deine <b>Messtabelle</b> und dein Ergebnis im Heft.'},
 
@@ -2486,7 +2547,7 @@ const S3 = [
  {t:'num', id:'s3-t2', q:'Ein Handy-Ladegerät: U₁ = 230 V, U₂ = 5 V. Berechne das Verhältnis n₁ : n₂.', pre:'n₁ : n₂ =', unit:': 1', a:46, tol:.01, hint:'n₁ / n₂ = U₁ / U₂'},
  {t:'num', id:'s3-t3', q:'U₁ = 8 V, n₁ = 250, n₂ = 1000. Berechne U₂.', pre:'U₂ =', unit:'V', a:32, tol:.01},
  {t:'mc', id:'s3-t4', q:'Ein Trafo wird an eine 9-V-Batterie angeschlossen. Was zeigt das Messgerät an der Sekundärspule?', opts:['0 V – eine Batterie liefert Gleichspannung.','9 V','Das hängt von den Windungszahlen ab.'], a:0},
- {t:'mc', id:'s3-t5', label:'Zusatz ⭐', q:'<b>Für Profis:</b> Strom wird über weite Strecken mit Hochspannung (z. B. 380 000 V) übertragen. Was braucht man an beiden Enden der Leitung?', opts:['Transformatoren: am Kraftwerk zum Hochtransformieren, in der Stadt zum Heruntertransformieren.','Generatoren an beiden Enden.','Elektromotoren an beiden Enden.'], a:0}
+ {t:'mc', id:'s3-t5', label:'Zusatz ⭐', q:'<b>Für Profis:</b> Strom wird über weite Strecken mit Hochspannung (z. B. 380 000 V) übertragen. Was braucht man an beiden Enden der Leitung?', opts:['Transformatoren: am Kraftwerk zum Hochtransformieren, in der Stadt zum Heruntertransformieren.','Generatoren an beiden Enden: einer erzeugt die Spannung, der andere verstärkt sie.','Elektromotoren an beiden Enden, die die Leitungen in Bewegung halten.'], a:0}
  ]}
 ];
 
@@ -2604,7 +2665,7 @@ function buildTraining(){
     $('#tNameMsg').textContent='';
     if(e.target.checked) awardStar('t-1', $('#tStage'));
   });
-  const needStar=()=>{ if(!STATE.solved['t-1']){ toast('Hol dir zuerst den Stern in Schritt 1.'); return false; } return true; };
+  const needStar=()=>{ if(!STATE.solved['t-1'] && !LK.on()){ toast('Hol dir zuerst den Stern in Schritt 1.'); return false; } return true; };
   $('#tSaveFile').onclick=()=>{ if(needStar()) saveFile(); };
   if(canShare) $('#tShare').onclick=()=>{ if(needStar()) shareFile(); };
   $('#tCopy').onclick=()=>{ if(needStar()) copyCode($('#tCode')); };
